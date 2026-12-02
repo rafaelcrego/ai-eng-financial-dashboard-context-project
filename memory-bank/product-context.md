@@ -16,7 +16,7 @@ The live UI currently renders a single dark-mode dashboard view containing:
 - **Dimensions:**
   - `operation_type`: `"income"` | `"outcome"`
   - `business_type`: `"B2B"` (~55%) | `"B2C"` (~45%)
-  - `category`: `"sales"` (90% of income), `"others"` (10% of income + outcome), `"suppliers"`, `"operational"`, `"administrative"` (outcome categories)
+  - `category`: income is `"sales"` (~90%) or `"others"` (~10%); outcome is picked uniformly from `"suppliers"`, `"operational"`, `"administrative"` and `"others"` (~25% each) — `OUTCOME_CATEGORIES` and the income branch of the generator in `backend/app/routes.py`
   - `amount`: float (`800..12000` for income, `500..9000` for outcome)
   - `create_date`: ISO `YYYY-MM-DD` (`date`)
 

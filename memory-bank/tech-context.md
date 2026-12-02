@@ -7,7 +7,7 @@
 - **Services & Ports:**
   - `frontend` (`node:24-alpine`, `frontend/Dockerfile`): `http://localhost:5173` (hot reload via `./frontend:/app`, anonymous volume `/app/node_modules`, `depends_on: [backend]`).
   - `backend` (`python:3.13-slim`, `backend/Dockerfile`): `http://localhost:8000` (Swagger OpenAPI at `/docs`), plus `debugpy` debugger on port `5678`.
-- **Proxy caveat (`frontend/vite.config.ts`, `frontend/.env.example`):** Vite proxies `/api` → `http://backend:8000` (Docker network). Running Vite directly on host outside Docker requires setting `VITE_API_BASE_URL=http://localhost:8000`.
+- **Proxy (`frontend/vite.config.ts`, `README.md`, `frontend/.env.example`):** Vite proxies `/api` → `http://backend:8000` (Docker Compose service name); no env vars are needed when running through Docker Compose, locally or in Codespaces. `VITE_API_BASE_URL` is an optional override for a different backend origin. Running Vite on the host without Docker is untested.
 
 ## 2. Backend Stack (`backend/`)
 - **Dependencies (`backend/requirements.txt`):** `fastapi`, `uvicorn[standard]`, `debugpy`, `pytest`, `pytest-cov`, `httpx`.
@@ -26,7 +26,7 @@
 
 ## 3. Frontend Stack (`frontend/`)
 - **Core dependencies (`frontend/package.json`):** React `^19.2.4`, TypeScript `~6.0.2`, Vite `^8.0.4`, Tailwind CSS `^4.2.2` (`@tailwindcss/vite`), Recharts `^3.8.1`, `lucide-react ^1.8.0`, shadcn/ui (`components.json`: `new-york`, `zinc`).
-- **Quality & testing tools:** ESLint `^9.39.4`, Vitest `^4.1.4` (`frontend/src/lib/financial-utils.test.ts`, 6 unit tests).
-- **TypeScript strictness (`frontend/tsconfig.app.json`):** `noUnusedLocals`, `noUnusedParameters`, `erasableSyntaxOnly`, `verbatimModuleSyntax`.
-- **Path alias:** `@` → `./src` (`frontend/vite.config.ts`).
+- **Quality & testing tools:** ESLint `^9.39.4` (`npm run lint`, `tseslint.configs.recommended`), Vitest `^4.1.4` (`npm test`; `frontend/src/lib/financial-utils.test.ts`, 5 unit tests).
+- **TypeScript settings (`frontend/tsconfig.app.json`):** `noUnusedLocals`, `noUnusedParameters`, `erasableSyntaxOnly`, `verbatimModuleSyntax`; no explicit `strict`. Type-check with `npx tsc -b` (`frontend/tsconfig.json` has `"files": []` and only `references`).
+- **Path alias:** `@` → `./src` (`frontend/vite.config.ts`, `frontend/tsconfig.app.json` `paths`).
 - **Theme variables (`frontend/src/index.css`):** OKLCH custom properties for `:root` and `.dark` (`--chart-income`, `--chart-outcome`, `--chart-profit`, `--*-badge*`).
