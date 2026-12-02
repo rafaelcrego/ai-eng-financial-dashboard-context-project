@@ -11,6 +11,9 @@
 ### Component: `DateRangeFilterBar`
 Planned path (for implementation phase): `frontend/src/components/dashboard/date-range-filter-bar.tsx`
 
+- **Placement:** top of the home dashboard, directly below `DashboardHeader` and above the KPI cards.
+- **State owner:** `App.tsx` keeps one `DateRangeFilter` in `useState`. The home dashboard (Features 1 and 2) and the comparison view (Feature 3) read and update that same state, so switching views keeps the selected dates.
+
 #### Props
 ```ts
 interface DateRangeFilterBarProps {
@@ -29,7 +32,7 @@ interface DateRangeFilterBarProps {
 
 #### Resolved Ambiguities & Explicit Rules
 1. **Available dataset range hint:** Displays `"Available data: {min_date} to {max_date}"` adjacent to the date inputs once `availableRange` resolves. Also sets HTML `min={availableRange.min_date}` and `max={availableRange.max_date}` attributes on both `<input type="date">` controls as a soft guide without breaking manual typing.
-2. **Dynamic header period:** Replaces the hardcoded `"2024 - Full Year"` label in `DashboardHeader` with the active range (e.g., `"2025-12-01 – 2026-11-28"` when unfiltered using `facets`, or the active filtered bounds).
+2. **Dynamic header period:** Replaces the hardcoded `period="2024 - Full Year"` prop that `App.tsx` passes to `DashboardHeader` with the active range: the `facets` bounds when unfiltered (e.g. `"2025-12-02 – 2026-11-27"` on 2026-12-02; the mock dates roll with `date.today()`), or the active filtered bounds. Dates are shown as the raw `YYYY-MM-DD` strings, never through `new Date(...)` (UTC shift).
 3. **Single-date-input behavior (EXPLICIT):**
    - **Both empty (`{}`):** Valid. Dashboard fetches unfiltered data (`GET /api/metrics` without `start_date`/`end_date`).
    - **Only `start_date` filled (`{ start_date: "2026-03-01" }`):** Valid. Queries from `start_date` inclusive through the latest available record (`end_date` omitted from query string). Helper hint shows `"Showing data from 2026-03-01 onward"`.
@@ -89,7 +92,7 @@ interface ThresholdControlProps {
   disabled?: boolean;
 }
 ```
-- **Resolved ambiguity:** Accepts ratio values `0.01` to `1.0` (step `0.05`, default `0.3`) and shows the percentage equivalent beside it (e.g., `"0.30 (30% above baseline)"`). If the user enters `< 0.01`, `> 1.0`, or `NaN`, displays `"Threshold must be between 0.01 (1%) and 1.0 (100%)."` and does **not** fire `onChange` or fetch `/api/metrics/alerts`.
+- **Resolved ambiguity:** Accepts ratio values `0.01` to `1.0` (step `0.01`, default `0.3`; with step `0.05` and minimum `0.01` the browser would reject `0.3`) and shows the percentage equivalent beside it (e.g., `"0.30 (30% above baseline)"`). If the user enters `< 0.01`, `> 1.0`, or `NaN`, displays `"Threshold must be between 0.01 (1%) and 1.0 (100%)."` and does **not** fire `onChange` or fetch `/api/metrics/alerts`.
 
 ### Component 3: `AnomalyAlertsTable`
 Planned path: `frontend/src/components/dashboard/anomaly-alerts-table.tsx`
@@ -124,7 +127,25 @@ interface AnomalyAlertsTableProps {
 
 ## Feature 3 — B2B vs. B2C Comparison View
 
-A dedicated view/page reachable via top-level navigation between `"Overview"` (Home Dashboard) and `"B2B vs B2C"` (Comparison View). Includes its own `DateRangeFilterBar` instance (reusing Feature 1's component contract).
+A dedicated view/page reachable via top-level navigation between `"Overview"` (Home Dashboard) and `"B2B vs B2C"` (Comparison View). Includes its own `DateRangeFilterBar` instance (reusing Feature 1's component contract), bound to the same shared `DateRangeFilter` state in `App.tsx`.
+
+### Component 0: `DashboardViewTabs`
+Planned path: `frontend/src/components/dashboard/dashboard-view-tabs.tsx`
+
+Rendered in the header area of `App.tsx`, above both views. `App.tsx` owns `activeView` in `useState` (no router, see below).
+
+#### Props
+```ts
+type DashboardView = "overview" | "b2b-vs-b2c";
+
+interface DashboardViewTabsProps {
+  /** View currently shown. Default: `"overview"`. */
+  activeView: DashboardView;
+  /** Called when the user picks the other tab. */
+  onViewChange: (next: DashboardView) => void;
+}
+```
+- Tab labels: `"Overview"` and `"B2B vs B2C"`. The active tab has `aria-selected="true"`.
 
 ### Component 1: `BusinessComparisonPage`
 Planned path: `frontend/src/components/comparison/business-comparison-page.tsx`
@@ -144,11 +165,15 @@ interface BusinessComparisonPageProps {
   b2bTotalIncome: number;
   /** Total B2C income in USD for the active date range (used for chart & `% of group total` denominator). */
   b2cTotalIncome: number;
-  /** Loading flags per section or combined page loading flag. */
-  isLoading: boolean;
-  /** Optional per-line error messages so one failing request does not hide the other line's data. */
+  /** Loading flags per request group, so each panel shows its own skeleton. */
+  isLoadingB2b: boolean;
+  isLoadingB2c: boolean;
+  isLoadingTotals: boolean;
+  /** Per-request error messages, so one failing request does not hide the other panels. */
   b2bError: string | null;
   b2cError: string | null;
+  /** Error from the two `GET /api/metrics/summary` calls (group totals). */
+  totalsError: string | null;
   /** Date range handlers forwarded to `DateRangeFilterBar`. */
   onDateRangeChange: (next: DateRangeFilter) => void;
   onDateRangeReset: () => void;
@@ -156,7 +181,9 @@ interface BusinessComparisonPageProps {
 ```
 
 #### Resolved Ambiguities
-- **`% of group total` calculation:** Since `TopCategoryItem` in `backend/app/routes.py` does not include a percentage field, each table computes `(entry.total_amount / groupTotalIncome) * 100` client-side (falling back to `0.0%` if `groupTotalIncome <= 0`). `groupTotalIncome` is derived from `GET /api/metrics/summary?business_type=B2B|B2C` (sum of `item.income`) so percentages stay accurate even if more than 5 income categories ever exist.
+- **`% of group total` calculation:** Since `TopCategoryItem` in `backend/app/routes.py` does not include a percentage field, each table computes `(entry.total_amount / groupTotalIncome) * 100` client-side (falling back to `0.0%` if `groupTotalIncome <= 0`). `groupTotalIncome` is derived from `GET /api/metrics/summary?business_type=B2B|B2C` (sum of `item.income`) so percentages stay accurate even if more than 5 income categories ever exist (on 2026-12-02, with 2 income categories per line, the summary totals equal the sum of the returned rows; see `verification.md`).
+- **Rows come only from `/categories/top`:** `GET /api/metrics/facets` returns the global category list (no `business_type` filter, see README M7). Never build table rows from `facets.categories`; that would list categories with no income for that line.
+- **Totals failure:** if `totalsError` is set, both tables still show Category and Total Income, the `% of Group Total` column shows `"—"`, and only `BusinessIncomeComparisonChart` shows the error.
 - **Navigation without router bloat:** Because `frontend/package.json` does **not** install `react-router-dom`, the page can be mounted via a top-level view tab/state toggle in `App.tsx` (no new routing dependency required unless decided at implementation time).
 
 ### Component 2: `TopIncomeCategoriesTable`
@@ -171,8 +198,8 @@ interface TopIncomeCategoriesTableProps {
   businessType: BusinessType;
   /** Ranked top-5 income categories for this business line (`TopCategoriesResponse`). */
   categories: TopCategoriesResponse;
-  /** Total income for this business line in the active date range (USD), used to compute `% of group total`. */
-  groupTotalIncome: number;
+  /** Total income for this business line in the active date range (USD), used to compute `% of group total`. `null` while the totals load or after `totalsError`: the % column then shows `"—"`. */
+  groupTotalIncome: number | null;
   /** Loading state for this business line panel. */
   isLoading: boolean;
   /** Error message for this business line panel, or `null`. */
@@ -183,7 +210,7 @@ interface TopIncomeCategoriesTableProps {
 #### Table Columns (3 Required Columns)
 1. **Category:** Capitalized `entry.category` label (e.g., `"Sales"`, `"Others"`).
 2. **Total Income:** `formatCurrency(entry.total_amount)`.
-3. **% of Group Total:** `formatPercent(groupTotalIncome > 0 ? (entry.total_amount / groupTotalIncome) * 100 : 0)`.
+3. **% of Group Total:** `groupTotalIncome === null ? "—" : formatPercent(groupTotalIncome > 0 ? (entry.total_amount / groupTotalIncome) * 100 : 0)`.
 
 #### Conditional Rendering States (Independent per B2B and B2C Panel!)
 | Condition | Rendered UI |
