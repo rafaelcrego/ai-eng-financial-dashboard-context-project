@@ -14,13 +14,14 @@
 
 ### B. Naming, TypeScript & Styling Conventions
 - **File naming:** Frontend uses `kebab-case` filenames (`financial-types.ts`, `financial-utils.ts`, `dashboard-header.tsx`, `kpi-row.tsx`, `income-outcome-chart.tsx`) with `PascalCase` React components and `camelCase` utilities.
-- **Strict TypeScript compiler flags:** `frontend/tsconfig.app.json` enables `strict` checks plus `noUnusedLocals`, `noUnusedParameters`, `erasableSyntaxOnly`, and `verbatimModuleSyntax` (requiring `import type` for type-only imports and forbidding TS enums/parameter properties).
-- **Path alias:** `@/` maps to `./src/` (`frontend/vite.config.ts`, `frontend/tsconfig.json`).
-- **Styling & design tokens:** Tailwind CSS v4 (`@import "tailwindcss"` in `frontend/src/index.css`) with shadcn/ui (`frontend/components.json`: `new-york` style, `zinc` base, `lucide-react` icons) and OKLCH CSS variables for light/dark themes (`--chart-income`, `--chart-outcome`, `--chart-profit`, `--income-badge*`, `--outcome-badge*`, `--profit-badge*`). `App.tsx` locks `<main className="dark ...">`.
+- **TypeScript compiler flags:** `frontend/tsconfig.app.json` sets `noUnusedLocals`, `noUnusedParameters`, `erasableSyntaxOnly` (forbids TS enums and parameter properties) and `verbatimModuleSyntax` (type-only imports must be marked with `type`; the repo style is inline `import { type X }`, see `frontend/src/App.tsx`). It does **not** set `strict` explicitly. `any` is flagged by ESLint (`frontend/eslint.config.js` → `tseslint.configs.recommended`).
+- **Type-check entry point:** `frontend/tsconfig.json` has `"files": []` plus `references` to `tsconfig.app.json` and `tsconfig.node.json`, so type-checking must use `tsc -b` (as `npm run build` does), not plain `tsc --noEmit`.
+- **Path alias:** `@/` maps to `./src/` (`frontend/vite.config.ts` → `resolve.alias`, `frontend/tsconfig.app.json` → `paths`).
+- **Styling & design tokens:** Tailwind CSS v4 (`@import "tailwindcss"` in `frontend/src/index.css`) with shadcn/ui (`frontend/components.json`: `new-york` style, `zinc` base, `cssVariables: false`; icons from `lucide-react` in `frontend/package.json`) and OKLCH CSS variables for light/dark themes (`--chart-income`, `--chart-outcome`, `--chart-profit`, `--income-badge*`, `--outcome-badge*`, `--profit-badge*`). `App.tsx` locks `<main className="dark ...">`.
 
 ### C. Testing & Documentation
 - **Backend tests:** `backend/tests/conftest.py` + `backend/tests/test_routes.py` (15 `pytest` tests using `httpx` / FastAPI `TestClient`).
-- **Frontend tests:** `frontend/src/lib/financial-utils.test.ts` (6 Vitest unit tests covering KPI calculation, monthly grouping, and formatting).
+- **Frontend tests:** `frontend/src/lib/financial-utils.test.ts` (5 Vitest unit tests covering KPI calculation, monthly grouping, and formatting).
 - **Agent discovery hook:** Root `AGENTS.md` already directs coding agents to inspect `./.agents/rules`, `./.agents/skills`, and `./memory-bank`.
 
 ---
@@ -35,7 +36,7 @@
 | R4 | **Chart Empty-State Bug** | `frontend/src/components/dashboard/profit-percent-chart.tsx` (`hasData = data.some((d) => d.profitPercent !== 0)`) | A valid dataset where income equals outcome (`profitPercent === 0`) is falsely rendered as *"No data available to display"*. |
 | R5 | **Missing Backend Range Validation** | `backend/app/routes.py` (`GET /api/metrics/comparison` accepts `start_date > end_date`) | Returns a meaningless negative-window comparison instead of HTTP 400/422. |
 | R6 | **Unused Backend Endpoints & Client Aggregation** | `frontend/src/App.tsx` calls only `/api/metrics`; 7 analytics endpoints in `backend/app/routes.py` are unused; `frontend/src/lib/mock-data.ts` is unused dead data. | Agents adding new features may duplicate server analytics client-side or invent endpoint shapes unless directed to `backend/app/routes.py` / `/docs`. |
-| R7 | **Docker-Only Proxy Target** | `frontend/vite.config.ts` (`target: "http://backend:8000"`) | Running Vite directly on host without Docker fails API calls unless `VITE_API_BASE_URL=http://localhost:8000` is configured. |
+| R7 | **Docker-Only Proxy Target** | `frontend/vite.config.ts` (`target: "http://backend:8000"`); `README.md` and `frontend/.env.example` document the proxy for Docker Compose (local or Codespaces) | Inferred from the config, not executed: running Vite on the host without Docker would not resolve `backend`; `frontend/.env.example` documents `VITE_API_BASE_URL` as the override. |
 | R8 | **Unsolicited Business Logic Edits** | `backend/app/routes.py` deterministic `seed=42` financial calculations | During documentation/context/spec tasks, an unconstrained agent may "helpfully" rewrite Python calculations or fix bugs out of scope, breaking expected test fixtures. |
 
 ---
@@ -50,7 +51,7 @@
    - Purpose: Preserve Pydantic models, `Literal` domain enums, deterministic `seed=42` generator, and 2-decimal/4-decimal rounding conventions; validate date ranges explicitly on any new or edited endpoints.
 3. **`frontend-react-tailwind-ts.md`** *(Globs: `frontend/src/**/*.{ts,tsx,css}`)*
    - Grounded in: `frontend/tsconfig.app.json`, `frontend/src/index.css`, `frontend/src/lib/financial-utils.ts`, R1, R2, R3, R4.
-   - Purpose: Enforce `kebab-case` files, strict TS (`import type`, no `any`, no enums), Tailwind v4 CSS variables (no hardcoded hex colors), UTC-safe `YYYY-MM-DD` string parsing (avoiding R1), consistent English UI copy (avoiding R3), and accurate empty-state checks (avoiding R4).
+   - Purpose: Enforce `kebab-case` files, the repo's TS settings (type-only imports marked with `type`, no `any`, no enums), Tailwind v4 CSS variables (no hardcoded hex colors), UTC-safe `YYYY-MM-DD` string parsing (avoiding R1), consistent English UI copy (avoiding R3), and accurate empty-state checks (avoiding R4).
 4. **`testing-and-dev-workflow.md`** *(Globs: `**/tests/**`, `**/*.test.ts`, `docker-compose.yml`)*
-   - Grounded in: `backend/tests/test_routes.py`, `frontend/src/lib/financial-utils.test.ts`, `docker-compose.yml`.
-   - Purpose: Require running `pytest` for backend edits and `vitest` + `npx tsc --noEmit` for frontend/spec edits, keep commits atomic per phase, and preserve live-reload Docker volumes.
+   - Grounded in: `backend/tests/test_routes.py`, `frontend/src/lib/financial-utils.test.ts`, `frontend/package.json` scripts, `frontend/tsconfig.json`, `docker-compose.yml`.
+   - Purpose: Require running `pytest` for backend edits and `npm test` (Vitest) + `npx tsc -b` + `npm run lint` for frontend edits, keep commits atomic per phase, and preserve live-reload Docker volumes.
