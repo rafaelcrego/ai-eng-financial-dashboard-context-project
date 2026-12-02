@@ -1,8 +1,9 @@
 /**
  * Query parameter type specifications for the Financial Metrics Dashboard frontend.
  *
- * Every interface and property below is verified directly against FastAPI route
- * signatures in `backend/app/routes.py` (and exposed via `/docs`).
+ * Every interface and property below was checked against the FastAPI route
+ * signatures in `backend/app/routes.py` and the live OpenAPI schema
+ * (`GET /openapi.json`) on 2026-12-02 (evidence: `verification.md`).
  */
 
 import type { BusinessType, Category, GroupBy, OperationType } from "./api-types";
@@ -10,6 +11,8 @@ import type { BusinessType, Category, GroupBy, OperationType } from "./api-types
 /**
  * Shared optional inclusive calendar date range filter supported across analytics endpoints.
  * When both fields are omitted or undefined, the backend returns data across the full dataset.
+ * The backend does NOT reject `start_date > end_date` (it answers `200` with `[]`),
+ * so the frontend must block inverted ranges before sending a request.
  */
 export interface DateRangeFilter {
   /**
@@ -45,7 +48,7 @@ export interface AlertsParams extends DateRangeFilter {
    * Optional relative spike threshold ratio above which a period triggers an alert
    * (`increase_ratio > threshold`).
    * Backend default: `0.3` (30% increase). Backend constraint: `>= 0`.
-   * Frontend UI constraint (per PM brief): restrict user input to `0.01`..`1.0` (step `0.05` or `0.01`).
+   * Frontend UI constraint (per PM brief): restrict user input to `0.01`..`1.0` (step `0.01`).
    */
   threshold?: number;
   /**

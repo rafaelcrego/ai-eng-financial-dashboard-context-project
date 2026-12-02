@@ -1,9 +1,10 @@
 /**
  * API response type specifications for the Financial Metrics Dashboard frontend.
  *
- * Every interface and property name below is verified directly against the
- * FastAPI Pydantic schemas in `backend/app/routes.py` (and exposed via `/docs`).
- * Strict TypeScript rules apply: no `any`, no `object`, and erasable syntax only.
+ * Every interface and property name below was checked against the Pydantic models
+ * in `backend/app/routes.py` and the live OpenAPI schema (`GET /openapi.json`) on
+ * 2026-12-02 (evidence: `verification.md`). Type-checked with `strict` on through
+ * `specs/tsconfig.json`: no `any`, no `object`, and erasable syntax only.
  */
 
 /** Direction of a financial movement as defined by `OperationType` in `backend/app/routes.py`. */
@@ -59,7 +60,10 @@ export interface FacetsResponse {
   operation_types: OperationType[];
   /** Sorted distinct business lines present in the dataset (`["B2B", "B2C"]`). */
   business_types: BusinessType[];
-  /** Sorted distinct categories present in the dataset. */
+  /**
+   * Sorted distinct categories present in the whole dataset. Global: `/facets` takes no
+   * parameters, so this list is NOT filtered by `business_type` or `operation_type`.
+   */
   categories: Category[];
   /** Earliest available movement date in the dataset, formatted as `YYYY-MM-DD`. */
   min_date: string;
@@ -85,13 +89,14 @@ export interface AlertEntry {
   outcome_total: number;
   /**
    * Mean `outcome` amount across all prior periods in the filtered series, in USD
-   * (rounded to 2 decimal places; strictly `> 0`).
+   * (rounded to 2 decimal places). The backend skips periods whose baseline is `0`.
    */
   baseline_average: number;
   /**
    * Relative spike ratio `(outcome_total - baseline_average) / baseline_average`,
    * rounded to 4 decimal places (e.g., `0.3521` represents a `35.21%` increase).
-   * Always strictly greater than the requested `threshold`.
+   * The backend keeps a period only when the unrounded ratio is `> threshold`,
+   * so the returned (rounded) value is `>= threshold`.
    */
   increase_ratio: number;
 }
